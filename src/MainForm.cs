@@ -20,6 +20,7 @@ namespace InstallRedirector
         private readonly AutoLinkManager _autoLinker;
         private readonly string _initialLaunchFile;
 
+        private float _dpiScale = 1.0f;
         private bool _redirectActive;
         private DateTime _activatedAt;
         private bool _forceExiting;
@@ -28,7 +29,7 @@ namespace InstallRedirector
         private int _compatLinkCount;
 
         // Top hero banner
-        private Panel _heroPanel;
+        private TableLayoutPanel _heroPanel;
         private Panel _statusDot;
         private Label _lblStatusTitle;
         private Label _lblStatusSub;
@@ -74,7 +75,7 @@ namespace InstallRedirector
         private Button _btnManualMigrate;
         private Button _btnRevertSelected;
 
-        // Tab 3: Settings & Recovery
+        // Tab 4: Settings & Recovery
         private CheckBox _chkAutoStart;
         private CheckBox _chkSeparateX86;
         private ComboBox _cmbTimeout;
@@ -96,10 +97,12 @@ namespace InstallRedirector
         private readonly Color _colBlue = Color.FromArgb(37, 99, 235);
         private readonly Color _colRed = Color.FromArgb(220, 38, 38);
         private readonly Color _colBg = Color.FromArgb(246, 248, 251);
+        private readonly Color _colBorder = Color.FromArgb(203, 213, 225);
 
         public MainForm(string initialLaunchFile = null)
         {
             _initialLaunchFile = initialLaunchFile;
+            _dpiScale = DetectDpiScale();
             _config = AppConfig.Load();
             _registry = new RegistryRedirector();
             _watcher = new InstallerUiWatcher(500);
@@ -123,10 +126,27 @@ namespace InstallRedirector
             SystemEvents.SessionEnding += OnSystemSessionEnding;
         }
 
+        private static float DetectDpiScale()
+        {
+            try
+            {
+                using (Graphics g = Graphics.FromHwnd(IntPtr.Zero))
+                {
+                    if (g.DpiX > 0) return Math.Max(1.0f, g.DpiX / 96.0f);
+                }
+            }
+            catch { }
+            return 1.0f;
+        }
+
+        private int S(int px)
+        {
+            return (int)Math.Round(px * _dpiScale);
+        }
+
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            // Allow Drag & Drop from non-elevated Windows Explorer into this elevated window
             NativeMethods.AllowElevatedDragDrop(this.Handle);
         }
 
@@ -169,22 +189,39 @@ namespace InstallRedirector
 
         private void InitializeUi()
         {
+            SuspendLayout();
+
+            AutoScaleMode = AutoScaleMode.None;
             Text = "安装目录重定向助手 (InstallRedirector) - 默认安装到 D:\\Software";
-            Size = new Size(880, 700);
-            MinimumSize = new Size(780, 620);
+            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            int targetW = Math.Min(S(980), (int)(wa.Width * 0.92));
+            int targetH = Math.Min(S(740), (int)(wa.Height * 0.90));
+            int minW = Math.Min(S(820), (int)(wa.Width * 0.85));
+            int minH = Math.Min(S(600), (int)(wa.Height * 0.82));
+            Size = new Size(targetW, targetH);
+            MinimumSize = new Size(minW, minH);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = _colBg;
             Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular);
             Icon = _iconOff;
 
-            // --- 1. Hero Status Banner ---
-            _heroPanel = new Panel
+            // --- 1. Hero Status Banner (Responsive TableLayoutPanel) ---
+            _heroPanel = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 92,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 4,
+                RowCount = 1,
                 BackColor = _colSlateBg,
-                Padding = new Padding(18, 14, 18, 14)
+                Padding = new Padding(S(16), S(12), S(16), S(12)),
+                Margin = new Padding(0)
             };
+            _heroPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            _heroPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            _heroPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            _heroPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            _heroPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             _heroPanel.Paint += (s, e) =>
             {
                 using (var pen = new Pen(Color.FromArgb(220, 226, 234), 1))
@@ -195,8 +232,9 @@ namespace InstallRedirector
 
             _statusDot = new Panel
             {
-                Size = new Size(14, 14),
-                Location = new Point(20, 24),
+                Size = new Size(S(14), S(14)),
+                Anchor = AnchorStyles.Left,
+                Margin = new Padding(0, S(6), S(10), 0),
                 BackColor = Color.Transparent
             };
             _statusDot.Paint += (s, e) =>
@@ -204,68 +242,78 @@ namespace InstallRedirector
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 using (var brush = new SolidBrush(_redirectActive ? _colGreen : _colSlate))
                 {
-                    e.Graphics.FillEllipse(brush, 1, 1, 11, 11);
+                    e.Graphics.FillEllipse(brush, 1, 1, _statusDot.Width - 3, _statusDot.Height - 3);
                 }
             };
 
+            var heroTextStack = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 2,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0, 0, S(12), 0)
+            };
+            heroTextStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            heroTextStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            heroTextStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
             _lblStatusTitle = new Label
             {
-                Location = new Point(42, 16),
-                Size = new Size(520, 28),
-                Font = new Font("Microsoft YaHei UI", 12.5F, FontStyle.Bold),
+                AutoSize = true,
+                Dock = DockStyle.Fill,
+                Font = new Font("Microsoft YaHei UI", 12F, FontStyle.Bold),
                 ForeColor = _colSlate,
-                Text = "重定向未开启 · 当前为系统默认设置"
+                Text = "重定向未开启 · 当前为系统默认设置",
+                Margin = new Padding(0, 0, 0, S(3))
             };
 
             _lblStatusSub = new Label
             {
-                Location = new Point(42, 48),
-                Size = new Size(540, 24),
+                AutoSize = true,
+                Dock = DockStyle.Fill,
                 Font = new Font("Microsoft YaHei UI", 8.8F),
                 ForeColor = Color.FromArgb(90, 102, 120),
-                Text = "开启后直接运行任意安装包即可；关闭本软件时会自动恢复 C 盘默认注册表。"
+                Text = "开启后直接运行任意安装包即可；关闭本软件时会自动恢复 C 盘默认注册表。",
+                Margin = new Padding(0)
             };
+            heroTextStack.Controls.Add(_lblStatusTitle, 0, 0);
+            heroTextStack.Controls.Add(_lblStatusSub, 0, 1);
 
-            _btnToggle = new Button
-            {
-                Text = "开启安装重定向",
-                Size = new Size(156, 42),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(606, 24),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = _colGreen,
-                ForeColor = Color.White,
-                Font = new Font("Microsoft YaHei UI", 9.8F, FontStyle.Bold),
-                Cursor = Cursors.Hand
-            };
-            _btnToggle.FlatAppearance.BorderSize = 0;
+            _btnToggle = MakeResponsiveButton("开启安装重定向", _colGreen, Color.White, bold: true, minHeight: S(38), hPad: S(16));
+            _btnToggle.Anchor = AnchorStyles.Right;
+            _btnToggle.Margin = new Padding(S(6), 0, S(8), 0);
             _btnToggle.Click += (s, e) => ToggleRedirect();
 
-            _btnMinimizeTray = new Button
-            {
-                Text = "最小化到托盘",
-                Size = new Size(92, 42),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(770, 24),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.White,
-                ForeColor = Color.FromArgb(60, 72, 88),
-                Font = new Font("Microsoft YaHei UI", 8.5F),
-                Cursor = Cursors.Hand
-            };
-            _btnMinimizeTray.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            _btnMinimizeTray = MakeResponsiveButton("最小化到托盘", Color.White, Color.FromArgb(60, 72, 88), bold: false, minHeight: S(38), hPad: S(12), border: _colBorder);
+            _btnMinimizeTray.Anchor = AnchorStyles.Right;
+            _btnMinimizeTray.Margin = new Padding(0);
             _btnMinimizeTray.Click += (s, e) => MinimizeToTray();
 
-            _heroPanel.Controls.AddRange(new Control[] { _statusDot, _lblStatusTitle, _lblStatusSub, _btnToggle, _btnMinimizeTray });
+            _heroPanel.Controls.Add(_statusDot, 0, 0);
+            _heroPanel.Controls.Add(heroTextStack, 1, 0);
+            _heroPanel.Controls.Add(_btnToggle, 2, 0);
+            _heroPanel.Controls.Add(_btnMinimizeTray, 3, 0);
 
-            // --- 2. Target Directory Bar ---
-            var targetBar = new Panel
+            // --- 2. Target Directory Bar (Responsive TableLayoutPanel) ---
+            var targetBar = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 52,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 4,
+                RowCount = 1,
                 BackColor = Color.White,
-                Padding = new Padding(18, 10, 18, 10)
+                Padding = new Padding(S(16), S(9), S(16), S(9)),
+                Margin = new Padding(0)
             };
+            targetBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            targetBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            targetBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            targetBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            targetBar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             targetBar.Paint += (s, e) =>
             {
                 using (var pen = new Pen(Color.FromArgb(226, 232, 240), 1))
@@ -278,54 +326,40 @@ namespace InstallRedirector
             {
                 Text = "目标默认安装目录：",
                 AutoSize = true,
-                Location = new Point(20, 16),
+                Anchor = AnchorStyles.Left,
                 Font = new Font("Microsoft YaHei UI", 9.2F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(30, 41, 59)
+                ForeColor = Color.FromArgb(30, 41, 59),
+                Margin = new Padding(0, 0, S(8), 0)
             };
 
             _txtTargetDir = new TextBox
             {
-                Location = new Point(158, 13),
-                Size = new Size(498, 26),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-                Font = new Font("Consolas", 10F)
+                Dock = DockStyle.Fill,
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Font = new Font("Consolas", 10F),
+                Margin = new Padding(0, S(2), S(10), S(2))
             };
             _txtTargetDir.Leave += (s, e) => ApplyTargetDirChange();
 
-            _btnBrowseTarget = new Button
-            {
-                Text = "浏览...",
-                Size = new Size(76, 28),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(668, 12),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(248, 250, 252),
-                Cursor = Cursors.Hand
-            };
-            _btnBrowseTarget.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            _btnBrowseTarget = MakeResponsiveButton("浏览...", Color.FromArgb(248, 250, 252), Color.FromArgb(30, 41, 59), false, S(28), S(12), _colBorder);
+            _btnBrowseTarget.Margin = new Padding(0, 0, S(8), 0);
             _btnBrowseTarget.Click += OnBrowseTargetClick;
 
-            _btnOpenTarget = new Button
-            {
-                Text = "打开目录",
-                Size = new Size(88, 28),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(754, 12),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(248, 250, 252),
-                Cursor = Cursors.Hand
-            };
-            _btnOpenTarget.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            _btnOpenTarget = MakeResponsiveButton("打开目录", Color.FromArgb(248, 250, 252), Color.FromArgb(30, 41, 59), false, S(28), S(12), _colBorder);
+            _btnOpenTarget.Margin = new Padding(0);
             _btnOpenTarget.Click += (s, e) => OpenTargetDirectory();
 
-            targetBar.Controls.AddRange(new Control[] { lblTarget, _txtTargetDir, _btnBrowseTarget, _btnOpenTarget });
+            targetBar.Controls.Add(lblTarget, 0, 0);
+            targetBar.Controls.Add(_txtTargetDir, 1, 0);
+            targetBar.Controls.Add(_btnBrowseTarget, 2, 0);
+            targetBar.Controls.Add(_btnOpenTarget, 3, 0);
 
             // --- 3. TabControl ---
             _tabs = new TabControl
             {
                 Dock = DockStyle.Fill,
-                Padding = new Point(14, 6),
-                Font = new Font("Microsoft YaHei UI", 9.2F)
+                Padding = new Point(S(12), S(6)),
+                Font = new Font("Microsoft YaHei UI", 9F)
             };
 
             _tabs.TabPages.Add(BuildInterceptTab());
@@ -336,7 +370,7 @@ namespace InstallRedirector
             var bodyPanel = new Panel
             {
                 Dock = DockStyle.Fill,
-                Padding = new Padding(12, 10, 12, 12),
+                Padding = new Padding(S(12), S(10), S(12), S(12)),
                 BackColor = _colBg
             };
             bodyPanel.Controls.Add(_tabs);
@@ -350,6 +384,8 @@ namespace InstallRedirector
 
             Load += OnMainFormLoad;
             FormClosing += OnMainFormClosing;
+
+            ResumeLayout(true);
         }
 
         private TabPage BuildInterceptTab()
@@ -357,15 +393,17 @@ namespace InstallRedirector
             var tab = new TabPage("实时拦截与代理安装")
             {
                 BackColor = Color.White,
-                Padding = new Padding(12)
+                Padding = new Padding(S(12))
             };
 
-            // Drag & Drop Zone
+            // 1. Drag & Drop Zone Card (Responsive 2-col TableLayoutPanel)
             _dropPanel = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 112,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 BackColor = Color.FromArgb(248, 250, 255),
+                Padding = new Padding(S(14), S(10), S(14), S(10)),
                 Cursor = Cursors.Hand
             };
             _dropPanel.Paint += (s, e) =>
@@ -378,136 +416,164 @@ namespace InstallRedirector
             };
             _dropPanel.Click += (s, e) => PickAndLaunchInstaller();
 
+            var dropGrid = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0)
+            };
+            dropGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            dropGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            dropGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            dropGrid.Click += (s, e) => PickAndLaunchInstaller();
+
+            var dropTexts = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 3,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0, 0, S(12), 0)
+            };
+            dropTexts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            dropTexts.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            dropTexts.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            dropTexts.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
             _lblDropTitle = new Label
             {
                 Text = "方式 A：开启本软件后直接双击任意安装包   |   方式 B（更强）：把 .exe / .msi 拖到这里代理启动",
-                Location = new Point(16, 16),
-                Size = new Size(760, 24),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-                Font = new Font("Microsoft YaHei UI", 9.5F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(30, 64, 175)
+                AutoSize = true,
+                Dock = DockStyle.Fill,
+                Font = new Font("Microsoft YaHei UI", 9.2F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(30, 64, 175),
+                Margin = new Padding(0, 0, 0, S(4))
             };
             _lblDropTitle.Click += (s, e) => PickAndLaunchInstaller();
 
             _lblDropSub = new Label
             {
                 Text = "代理启动会额外为安装进程注入 ProgramFiles=D:\\Software 环境变量，即使不重启资源管理器也能拦截读取环境变量的安装包。",
-                Location = new Point(16, 44),
-                Size = new Size(600, 36),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                AutoSize = true,
+                Dock = DockStyle.Fill,
                 ForeColor = Color.FromArgb(71, 85, 105),
-                Font = new Font("Microsoft YaHei UI", 8.5F)
+                Font = new Font("Microsoft YaHei UI", 8.5F),
+                Margin = new Padding(0, 0, 0, S(4))
             };
             _lblDropSub.Click += (s, e) => PickAndLaunchInstaller();
 
-            _btnPickInstaller = new Button
-            {
-                Text = "选择安装包并启动...",
-                Size = new Size(150, 34),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(630, 44),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = _colBlue,
-                ForeColor = Color.White,
-                Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold),
-                Cursor = Cursors.Hand
-            };
-            _btnPickInstaller.FlatAppearance.BorderSize = 0;
-            _btnPickInstaller.Click += (s, e) => PickAndLaunchInstaller();
-
             _lblDetectedKind = new Label
             {
-                Text = "提示：若遇到 Inno Setup / NSIS 安装包，还可在下方勾选强制子目录参数。",
-                Location = new Point(16, 84),
-                Size = new Size(760, 20),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Text = "提示：安装完成后关闭本软件，系统默认注册表会自动恢复，新装软件已带 0 字节兼容软链接可直接打开。",
+                AutoSize = true,
+                Dock = DockStyle.Fill,
                 ForeColor = Color.FromArgb(100, 116, 139),
-                Font = new Font("Microsoft YaHei UI", 8.3F)
+                Font = new Font("Microsoft YaHei UI", 8.3F),
+                Margin = new Padding(0)
             };
+            _lblDetectedKind.Click += (s, e) => PickAndLaunchInstaller();
 
-            _dropPanel.Controls.AddRange(new Control[] { _lblDropTitle, _lblDropSub, _btnPickInstaller, _lblDetectedKind });
+            dropTexts.Controls.Add(_lblDropTitle, 0, 0);
+            dropTexts.Controls.Add(_lblDropSub, 0, 1);
+            dropTexts.Controls.Add(_lblDetectedKind, 0, 2);
 
-            // Proxy extra option row
-            var proxyOptPanel = new Panel
+            _btnPickInstaller = MakeResponsiveButton("选择安装包并启动...", _colBlue, Color.White, true, S(36), S(14));
+            _btnPickInstaller.Anchor = AnchorStyles.Right;
+            _btnPickInstaller.Click += (s, e) => PickAndLaunchInstaller();
+
+            dropGrid.Controls.Add(dropTexts, 0, 0);
+            dropGrid.Controls.Add(_btnPickInstaller, 1, 0);
+            _dropPanel.Controls.Add(dropGrid);
+
+            // 2. Proxy extra option row (Responsive 3-col TableLayoutPanel)
+            var proxyOptPanel = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 36,
-                Padding = new Padding(0, 6, 0, 2)
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 3,
+                RowCount = 1,
+                Padding = new Padding(0, S(8), 0, S(6)),
+                Margin = new Padding(0)
             };
+            proxyOptPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            proxyOptPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            proxyOptPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            proxyOptPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
             _chkForceDirFlag = new CheckBox
             {
-                Text = "代理启动 Inno/NSIS 时强制附加目录参数 (/DIR 或 /D)，子目录名：",
+                Text = "代理启动 Inno/NSIS 时强制附加目录参数 (/DIR 或 /D)，子目录：",
                 AutoSize = true,
-                Location = new Point(4, 9),
-                ForeColor = Color.FromArgb(51, 65, 85)
+                Anchor = AnchorStyles.Left,
+                ForeColor = Color.FromArgb(51, 65, 85),
+                Margin = new Padding(0, S(2), S(8), S(2))
             };
             _txtCustomSubFolder = new TextBox
             {
-                Location = new Point(430, 6),
-                Size = new Size(210, 24),
+                Dock = DockStyle.Fill,
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                MinimumSize = new Size(S(110), 0),
                 Text = "",
-                Enabled = false
+                Enabled = false,
+                Margin = new Padding(0, S(1), S(8), S(1))
             };
             _chkForceDirFlag.CheckedChanged += (s, e) => _txtCustomSubFolder.Enabled = _chkForceDirFlag.Checked;
+
             var lblHintSub = new Label
             {
-                Text = "（留空则自动识别软件名）",
+                Text = "（留空自动识别软件名）",
                 AutoSize = true,
-                Location = new Point(648, 9),
+                Anchor = AnchorStyles.Left,
                 ForeColor = Color.Gray,
-                Font = new Font("Microsoft YaHei UI", 8.2F)
+                Font = new Font("Microsoft YaHei UI", 8.2F),
+                Margin = new Padding(0, S(2), 0, S(2))
             };
-            proxyOptPanel.Controls.AddRange(new Control[] { _chkForceDirFlag, _txtCustomSubFolder, lblHintSub });
+            proxyOptPanel.Controls.Add(_chkForceDirFlag, 0, 0);
+            proxyOptPanel.Controls.Add(_txtCustomSubFolder, 1, 0);
+            proxyOptPanel.Controls.Add(lblHintSub, 2, 0);
 
-            // 5-Layer One-Step Engine Toggles
+            // 3. 6-Engine Checkboxes (Responsive 2-column 50%/50% grid inside AutoSize GroupBox)
             var engineGroup = new GroupBox
             {
                 Text = "一步到位拦截与自动软链接引擎（开启重定向时生效，关闭或退出后自动还原注册表）",
                 Dock = DockStyle.Top,
-                Height = 110,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 ForeColor = Color.FromArgb(30, 41, 59),
-                Padding = new Padding(10, 6, 10, 6)
+                Padding = new Padding(S(10), S(6), S(10), S(8))
             };
 
-            _chkRegRedirect = new CheckBox
+            var engineGrid = new TableLayoutPanel
             {
-                Text = "临时修改系统 ProgramFilesDir 注册表（MSI / NSIS / Inno）",
-                Location = new Point(14, 24),
-                AutoSize = true
-            };
-            _chkUserPfRedirect = new CheckBox
-            {
-                Text = "临时重定向 UserProgramFiles（拦截 AppData\\Local\\Programs）",
-                Location = new Point(415, 24),
-                AutoSize = true
-            };
-            _chkUiWatcher = new CheckBox
-            {
-                Text = "实时监控安装向导路径输入框并自动改写为目标盘",
-                Location = new Point(14, 52),
-                AutoSize = true
-            };
-            _chkAutoCompatLinks = new CheckBox
-            {
-                Text = "自动为新装软件补建 C 盘 0 字节兼容软链接（防打不开）",
-                Location = new Point(415, 52),
+                Dock = DockStyle.Top,
                 AutoSize = true,
-                ForeColor = Color.FromArgb(6, 95, 70),
-                Font = new Font("Microsoft YaHei UI", 8.8F, FontStyle.Bold)
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 3,
+                Margin = new Padding(0)
             };
-            _chkAutoProgramData = new CheckBox
-            {
-                Text = "自动兼容跨盘 ProgramData 数据目录（解决 G HUB 等报错）",
-                Location = new Point(14, 80),
-                AutoSize = true,
-                ForeColor = Color.FromArgb(6, 95, 70)
-            };
-            _chkCDriveMon = new CheckBox
-            {
-                Text = "记录 C 盘目录快照（安装后可检测顽固软件并无损搬家）",
-                Location = new Point(415, 80),
-                AutoSize = true
-            };
+            engineGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            engineGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            engineGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            engineGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            engineGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            _chkRegRedirect = MakeEngineCheckBox("临时修改系统 ProgramFilesDir 注册表（MSI / NSIS / Inno）");
+            _chkUserPfRedirect = MakeEngineCheckBox("临时重定向 UserProgramFiles（拦截 AppData\\Local\\Programs）");
+            _chkUiWatcher = MakeEngineCheckBox("实时监控安装向导路径框并自动改为目标盘");
+            _chkAutoCompatLinks = MakeEngineCheckBox("自动为新装软件建 C 盘 0 字节兼容软链接（防打不开）");
+            _chkAutoCompatLinks.ForeColor = Color.FromArgb(6, 95, 70);
+            _chkAutoCompatLinks.Font = new Font("Microsoft YaHei UI", 8.8F, FontStyle.Bold);
+            _chkAutoProgramData = MakeEngineCheckBox("自动兼容跨盘 ProgramData（解决 G HUB 等盘符报错）");
+            _chkAutoProgramData.ForeColor = Color.FromArgb(6, 95, 70);
+            _chkCDriveMon = MakeEngineCheckBox("记录 C 盘目录快照（安装后可检测顽固软件无损搬家）");
 
             EventHandler saveEngineCheck = (s, e) =>
             {
@@ -527,41 +593,43 @@ namespace InstallRedirector
             _chkAutoProgramData.CheckedChanged += saveEngineCheck;
             _chkCDriveMon.CheckedChanged += saveEngineCheck;
 
-            engineGroup.Controls.AddRange(new Control[]
-            {
-                _chkRegRedirect, _chkUserPfRedirect,
-                _chkUiWatcher, _chkAutoCompatLinks,
-                _chkAutoProgramData, _chkCDriveMon
-            });
+            engineGrid.Controls.Add(_chkRegRedirect, 0, 0);
+            engineGrid.Controls.Add(_chkUserPfRedirect, 1, 0);
+            engineGrid.Controls.Add(_chkUiWatcher, 0, 1);
+            engineGrid.Controls.Add(_chkAutoCompatLinks, 1, 1);
+            engineGrid.Controls.Add(_chkAutoProgramData, 0, 2);
+            engineGrid.Controls.Add(_chkCDriveMon, 1, 2);
+            engineGroup.Controls.Add(engineGrid);
 
-            // Log area
-            var logHeader = new Panel
+            // 4. Log Header (Responsive 2-col)
+            var logHeader = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 30
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                Padding = new Padding(0, S(8), 0, S(4)),
+                Margin = new Padding(0)
             };
+            logHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            logHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            logHeader.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
             var lblLog = new Label
             {
                 Text = "实时拦截日志",
                 AutoSize = true,
-                Location = new Point(2, 8),
+                Anchor = AnchorStyles.Left,
                 Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(51, 65, 85)
+                ForeColor = Color.FromArgb(51, 65, 85),
+                Margin = new Padding(0)
             };
-            var btnClearLog = new Button
-            {
-                Text = "清空日志",
-                Size = new Size(76, 24),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(718, 4),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(248, 250, 252),
-                Font = new Font("Microsoft YaHei UI", 8.2F),
-                Cursor = Cursors.Hand
-            };
-            btnClearLog.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            var btnClearLog = MakeResponsiveButton("清空日志", Color.FromArgb(248, 250, 252), Color.FromArgb(51, 65, 85), false, S(24), S(10), _colBorder);
+            btnClearLog.Font = new Font("Microsoft YaHei UI", 8.2F);
             btnClearLog.Click += (s, e) => _logBox.Clear();
-            logHeader.Controls.AddRange(new Control[] { lblLog, btnClearLog });
+            logHeader.Controls.Add(lblLog, 0, 0);
+            logHeader.Controls.Add(btnClearLog, 1, 0);
 
             _logBox = new RichTextBox
             {
@@ -586,29 +654,27 @@ namespace InstallRedirector
             var tab = new TabPage("兼容软链接 (防打不开)")
             {
                 BackColor = Color.White,
-                Padding = new Padding(12)
+                Padding = new Padding(S(12))
             };
 
-            var info = new Label
-            {
-                Dock = DockStyle.Top,
-                Height = 44,
-                Text = "很多软件安装到 D:\\Software 后，运行时仍会硬编码读取 C:\\Program Files\\<软件名> 或 D:\\ProgramData\\<软件名>（如罗技 G HUB）。\n开启重定向安装新软件时，本工具会自动补建 0 字节兼容软链接（不占 C 盘空间），实现改目录 + 建软链接一步到位！旧软件也可下方一键补建。",
-                ForeColor = Color.FromArgb(71, 85, 105),
-                Font = new Font("Microsoft YaHei UI", 8.6F)
-            };
+            var info = MakeWrapInfoLabel(
+                "很多软件安装到 D:\\Software 后，运行时仍会硬编码读取 C:\\Program Files\\<软件名> 或 D:\\ProgramData\\<软件名>（如罗技 G HUB）。开启重定向安装新软件时，本工具会自动补建 0 字节兼容软链接（不占 C 盘空间），实现改目录 + 建软链接一步到位！以前装好的旧软件也可点下方绿色按钮一键补建。");
 
             var actionBar = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 42,
-                Padding = new Padding(0, 4, 0, 4)
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true,
+                Padding = new Padding(0, S(6), 0, S(6))
             };
 
-            _btnAddCompatForExisting = MakeActionButton("为 D:\\Software 已有软件补建软链接...", _colGreen, Color.White, 240);
+            _btnAddCompatForExisting = MakeResponsiveButton("为 D:\\Software 已有软件补建软链接...", _colGreen, Color.White, true, S(32), S(12));
+            _btnAddCompatForExisting.Margin = new Padding(0, 0, S(8), S(6));
             _btnAddCompatForExisting.Click += (s, e) => ManualCreateCompatLinkForExistingApp();
 
-            _btnScanCompatNow = MakeActionButton("立即补齐本次安装软链接", _colBlue, Color.White, 168);
+            _btnScanCompatNow = MakeResponsiveButton("立即补齐本次安装软链接", _colBlue, Color.White, false, S(32), S(12));
+            _btnScanCompatNow.Margin = new Padding(0, 0, S(8), S(6));
             _btnScanCompatNow.Click += (s, e) =>
             {
                 if (!_redirectActive)
@@ -623,9 +689,8 @@ namespace InstallRedirector
                     : "[自动软链接] 已检查完毕：当前没有待补建的新增目录。");
             };
 
-            _btnCleanupBrokenLinks = MakeActionButton("清理失效软链接", Color.FromArgb(248, 250, 252), Color.FromArgb(30, 41, 59), 124);
-            _btnCleanupBrokenLinks.FlatAppearance.BorderSize = 1;
-            _btnCleanupBrokenLinks.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            _btnCleanupBrokenLinks = MakeResponsiveButton("清理失效软链接", Color.FromArgb(248, 250, 252), Color.FromArgb(30, 41, 59), false, S(32), S(12), _colBorder);
+            _btnCleanupBrokenLinks.Margin = new Padding(0, 0, S(8), S(6));
             _btnCleanupBrokenLinks.Click += (s, e) =>
             {
                 int cleaned = _autoLinker.CleanupBrokenLinks();
@@ -634,9 +699,8 @@ namespace InstallRedirector
                     "清理完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
 
-            _btnRemoveCompatLink = MakeActionButton("删除选中软链接 (不删软件)", Color.FromArgb(254, 242, 242), _colRed, 182);
-            _btnRemoveCompatLink.FlatAppearance.BorderSize = 1;
-            _btnRemoveCompatLink.FlatAppearance.BorderColor = Color.FromArgb(252, 165, 165);
+            _btnRemoveCompatLink = MakeResponsiveButton("删除选中软链接 (不删软件)", Color.FromArgb(254, 242, 242), _colRed, false, S(32), S(12), Color.FromArgb(252, 165, 165));
+            _btnRemoveCompatLink.Margin = new Padding(0, 0, 0, S(6));
             _btnRemoveCompatLink.Click += (s, e) => RemoveSelectedCompatLink();
 
             actionBar.Controls.AddRange(new Control[] { _btnAddCompatForExisting, _btnScanCompatNow, _btnCleanupBrokenLinks, _btnRemoveCompatLink });
@@ -645,7 +709,8 @@ namespace InstallRedirector
             {
                 Text = "由本工具自动/手动创建的 0 字节兼容软链接列表：",
                 Dock = DockStyle.Top,
-                Height = 22,
+                AutoSize = true,
+                Padding = new Padding(0, S(4), 0, S(6)),
                 Font = new Font("Microsoft YaHei UI", 8.8F, FontStyle.Bold),
                 ForeColor = Color.FromArgb(30, 41, 59)
             };
@@ -658,11 +723,11 @@ namespace InstallRedirector
                 GridLines = true,
                 MultiSelect = false
             };
-            _lvCompatLinks.Columns.Add("兼容软链接路径 (0 字节)", 275);
-            _lvCompatLinks.Columns.Add("实际指向目录", 245);
-            _lvCompatLinks.Columns.Add("类型", 98);
-            _lvCompatLinks.Columns.Add("状态", 78);
-            _lvCompatLinks.Columns.Add("创建时间", 130);
+            _lvCompatLinks.Columns.Add("兼容软链接路径 (0 字节)", S(280));
+            _lvCompatLinks.Columns.Add("实际指向目录", S(250));
+            _lvCompatLinks.Columns.Add("类型", S(115));
+            _lvCompatLinks.Columns.Add("状态", S(85));
+            _lvCompatLinks.Columns.Add("创建时间", S(145));
 
             tab.Controls.Add(_lvCompatLinks);
             tab.Controls.Add(lblList);
@@ -676,34 +741,31 @@ namespace InstallRedirector
             var tab = new TabPage("顽固软件搬家 (C盘检测)")
             {
                 BackColor = Color.White,
-                Padding = new Padding(12)
+                Padding = new Padding(S(12))
             };
 
-            var info = new Label
-            {
-                Dock = DockStyle.Top,
-                Height = 42,
-                Text = "少数静默/强制安装软件（如部分 Electron / Chrome / Squirrel 类安装包）会完全无视默认路径直接写入 C 盘。\n安装完成后点击“扫描新增 C 盘目录”，可将目录无损迁移到目标盘并创建 NTFS 软链接 (Junction)，原快捷方式与更新均不受影响。",
-                ForeColor = Color.FromArgb(71, 85, 105),
-                Font = new Font("Microsoft YaHei UI", 8.6F)
-            };
+            var info = MakeWrapInfoLabel(
+                "少数静默/强制安装软件（如部分 Electron / Chrome / Squirrel 类安装包）会完全无视默认路径直接写入 C 盘。安装完成后点击“扫描本次新增 C 盘目录”，可将实体目录（含 C:\\ProgramData）无损迁移到目标盘并创建 NTFS 软链接，原快捷方式与更新均不受影响。");
 
             var actionBar = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 40,
-                Padding = new Padding(0, 4, 0, 4)
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true,
+                Padding = new Padding(0, S(6), 0, S(6))
             };
 
-            _btnScanCDrive = MakeActionButton("扫描本次新增 C 盘目录", _colBlue, Color.White, 168);
+            _btnScanCDrive = MakeResponsiveButton("扫描本次新增 C 盘目录", _colBlue, Color.White, false, S(32), S(12));
+            _btnScanCDrive.Margin = new Padding(0, 0, S(8), S(6));
             _btnScanCDrive.Click += (s, e) => ScanNewCDriveFolders();
 
-            _btnMigrateSelected = MakeActionButton("一键迁移选中目录到目标盘 (无损软链接)", _colGreen, Color.White, 250);
+            _btnMigrateSelected = MakeResponsiveButton("一键迁移选中目录到目标盘 (无损软链接)", _colGreen, Color.White, true, S(32), S(12));
+            _btnMigrateSelected.Margin = new Padding(0, 0, S(8), S(6));
             _btnMigrateSelected.Click += (s, e) => MigrateSelectedNewFolder();
 
-            _btnManualMigrate = MakeActionButton("手动选择 C 盘目录迁移...", Color.FromArgb(248, 250, 252), Color.FromArgb(30, 41, 59), 178);
-            _btnManualMigrate.FlatAppearance.BorderSize = 1;
-            _btnManualMigrate.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            _btnManualMigrate = MakeResponsiveButton("手动选择 C 盘目录迁移...", Color.FromArgb(248, 250, 252), Color.FromArgb(30, 41, 59), false, S(32), S(12), _colBorder);
+            _btnManualMigrate.Margin = new Padding(0, 0, 0, S(6));
             _btnManualMigrate.Click += (s, e) => ManualMigrateFolder();
 
             actionBar.Controls.AddRange(new Control[] { _btnScanCDrive, _btnMigrateSelected, _btnManualMigrate });
@@ -712,15 +774,15 @@ namespace InstallRedirector
             {
                 Dock = DockStyle.Fill,
                 Orientation = Orientation.Horizontal,
-                SplitterDistance = 210
+                SplitterDistance = S(190)
             };
 
-            // Top: New folders detected
             var lblTop = new Label
             {
-                Text = "本次拦截期间检测到的 C 盘新增程序目录：",
+                Text = "本次拦截期间检测到的 C 盘新增实体目录：",
                 Dock = DockStyle.Top,
-                Height = 22,
+                AutoSize = true,
+                Padding = new Padding(0, S(2), 0, S(5)),
                 Font = new Font("Microsoft YaHei UI", 8.8F, FontStyle.Bold),
                 ForeColor = Color.FromArgb(30, 41, 59)
             };
@@ -732,38 +794,40 @@ namespace InstallRedirector
                 GridLines = true,
                 MultiSelect = false
             };
-            _lvNewFolders.Columns.Add("软件/目录名", 160);
-            _lvNewFolders.Columns.Add("C 盘完整路径", 380);
-            _lvNewFolders.Columns.Add("估算大小", 100);
-            _lvNewFolders.Columns.Add("状态", 110);
+            _lvNewFolders.Columns.Add("软件/目录名", S(170));
+            _lvNewFolders.Columns.Add("C 盘完整路径", S(400));
+            _lvNewFolders.Columns.Add("估算大小", S(105));
+            _lvNewFolders.Columns.Add("状态", S(115));
             split.Panel1.Controls.Add(_lvNewFolders);
             split.Panel1.Controls.Add(lblTop);
 
-            // Bottom: Existing managed junctions
-            var bottomHeader = new Panel { Dock = DockStyle.Top, Height = 30 };
+            var bottomHeader = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                Padding = new Padding(0, S(6), 0, S(4))
+            };
+            bottomHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            bottomHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            bottomHeader.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
             var lblBot = new Label
             {
                 Text = "已通过本工具无损迁移的软链接目录（可随时还原回 C 盘）：",
                 AutoSize = true,
-                Location = new Point(0, 7),
+                Anchor = AnchorStyles.Left,
                 Font = new Font("Microsoft YaHei UI", 8.8F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(30, 41, 59)
+                ForeColor = Color.FromArgb(30, 41, 59),
+                Margin = new Padding(0)
             };
-            _btnRevertSelected = new Button
-            {
-                Text = "还原选中目录回 C 盘",
-                Size = new Size(146, 25),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(640, 2),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(254, 242, 242),
-                ForeColor = _colRed,
-                Font = new Font("Microsoft YaHei UI", 8.4F),
-                Cursor = Cursors.Hand
-            };
-            _btnRevertSelected.FlatAppearance.BorderColor = Color.FromArgb(252, 165, 165);
+            _btnRevertSelected = MakeResponsiveButton("还原选中目录回 C 盘", Color.FromArgb(254, 242, 242), _colRed, false, S(26), S(10), Color.FromArgb(252, 165, 165));
+            _btnRevertSelected.Font = new Font("Microsoft YaHei UI", 8.4F);
             _btnRevertSelected.Click += (s, e) => RevertSelectedMigration();
-            bottomHeader.Controls.AddRange(new Control[] { lblBot, _btnRevertSelected });
+            bottomHeader.Controls.Add(lblBot, 0, 0);
+            bottomHeader.Controls.Add(_btnRevertSelected, 1, 0);
 
             _lvMigrations = new ListView
             {
@@ -773,9 +837,9 @@ namespace InstallRedirector
                 GridLines = true,
                 MultiSelect = false
             };
-            _lvMigrations.Columns.Add("原 C 盘路径 (软链接)", 310);
-            _lvMigrations.Columns.Add("实际存放路径", 290);
-            _lvMigrations.Columns.Add("迁移时间", 145);
+            _lvMigrations.Columns.Add("原 C 盘路径 (软链接)", S(330));
+            _lvMigrations.Columns.Add("实际存放路径", S(310));
+            _lvMigrations.Columns.Add("迁移时间", S(155));
 
             split.Panel2.Controls.Add(_lvMigrations);
             split.Panel2.Controls.Add(bottomHeader);
@@ -791,42 +855,66 @@ namespace InstallRedirector
             var tab = new TabPage("设置与安全恢复")
             {
                 BackColor = Color.White,
-                Padding = new Padding(12)
+                Padding = new Padding(S(12))
             };
 
             var grpSettings = new GroupBox
             {
                 Text = "常规与集成设置",
                 Dock = DockStyle.Top,
-                Height = 132,
-                Padding = new Padding(12, 6, 12, 8)
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(S(12), S(6), S(12), S(10))
             };
+
+            var setGrid = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 3,
+                Margin = new Padding(0)
+            };
+            setGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            setGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            setGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            setGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             _chkAutoStart = new CheckBox
             {
                 Text = "打开本软件时自动开启安装重定向（实现“开软件 -> 装软件 -> 关软件自动恢复”）",
-                Location = new Point(14, 24),
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, S(4), 0, S(4))
             };
             _chkSeparateX86 = new CheckBox
             {
                 Text = "将 32 位软件单独重定向到“目标目录 (x86)”（不勾选则 64/32 位统一放到目标目录）",
-                Location = new Point(14, 52),
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, S(2), 0, S(6))
+            };
+
+            var rowTimeout = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true,
+                Margin = new Padding(0)
             };
 
             var lblTimeout = new Label
             {
-                Text = "安全自动恢复倒计时（防忘记关闭影响 Windows 更新）：",
-                Location = new Point(14, 86),
-                AutoSize = true
+                Text = "安全自动恢复倒计时：",
+                AutoSize = true,
+                Margin = new Padding(0, S(6), S(6), S(4))
             };
 
             _cmbTimeout = new ComboBox
             {
-                Location = new Point(358, 82),
-                Size = new Size(165, 24),
-                DropDownStyle = ComboBoxStyle.DropDownList
+                Width = S(205),
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Margin = new Padding(0, S(3), S(12), S(4))
             };
             _cmbTimeout.Items.AddRange(new object[]
             {
@@ -836,16 +924,8 @@ namespace InstallRedirector
                 "不自动超时（仅手动/退出恢复）"
             });
 
-            _btnContextMenu = new Button
-            {
-                Text = "添加到右键菜单",
-                Location = new Point(545, 79),
-                Size = new Size(218, 30),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(248, 250, 252),
-                Cursor = Cursors.Hand
-            };
-            _btnContextMenu.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            _btnContextMenu = MakeResponsiveButton("添加到右键菜单（右键安装包直装）", Color.FromArgb(248, 250, 252), _colBlue, false, S(28), S(12), _colBorder);
+            _btnContextMenu.Margin = new Padding(0, S(1), 0, S(4));
             _btnContextMenu.Click += OnToggleContextMenuClick;
 
             _chkAutoStart.CheckedChanged += (s, e) =>
@@ -872,19 +952,32 @@ namespace InstallRedirector
                 }
             };
 
-            grpSettings.Controls.AddRange(new Control[] { _chkAutoStart, _chkSeparateX86, lblTimeout, _cmbTimeout, _btnContextMenu });
+            rowTimeout.Controls.AddRange(new Control[] { lblTimeout, _cmbTimeout, _btnContextMenu });
+            setGrid.Controls.Add(_chkAutoStart, 0, 0);
+            setGrid.Controls.Add(_chkSeparateX86, 0, 1);
+            setGrid.Controls.Add(rowTimeout, 0, 2);
+            grpSettings.Controls.Add(setGrid);
 
-            // Recovery buttons
             var grpRecovery = new GroupBox
             {
                 Text = "安全恢复与紧急还原",
                 Dock = DockStyle.Top,
-                Height = 76,
-                Padding = new Padding(12, 8, 12, 8)
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(S(12), S(8), S(12), S(10))
             };
 
-            var flowRec = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(4, 6, 0, 0) };
-            var btnRestoreBackup = MakeActionButton("从备份恢复原始设置", _colBlue, Color.White, 166);
+            var flowRec = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true,
+                Padding = new Padding(0, S(4), 0, 0)
+            };
+
+            var btnRestoreBackup = MakeResponsiveButton("从备份恢复原始设置", _colBlue, Color.White, false, S(32), S(12));
+            btnRestoreBackup.Margin = new Padding(0, 0, S(8), S(4));
             btnRestoreBackup.Click += (s, e) =>
             {
                 StopRedirect();
@@ -900,13 +993,15 @@ namespace InstallRedirector
                 }
             };
 
-            var btnForceDefault = MakeActionButton("强制恢复 Windows 默认 (C:\\Program Files)", _colRed, Color.White, 272);
+            var btnForceDefault = MakeResponsiveButton("强制恢复 Windows 默认 (C:\\Program Files)", _colRed, Color.White, false, S(32), S(12));
+            btnForceDefault.Margin = new Padding(0, 0, S(8), S(4));
             btnForceDefault.Click += (s, e) =>
             {
                 if (MessageBox.Show("确定要强制将系统 ProgramFilesDir 恢复为标准 Windows 默认值（C:\\Program Files 与 C:\\Program Files (x86)）吗？",
                     "确认强制恢复", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
 
                 _watcher.Stop();
+                _autoLinker.StopAndFinalize(runFinalSweep: false);
                 _redirectActive = false;
                 string err;
                 if (_registry.ForceRestoreWindowsDefaults(out err))
@@ -921,9 +1016,8 @@ namespace InstallRedirector
                 }
             };
 
-            var btnOpenRegDir = MakeActionButton("打开紧急恢复 .reg 目录", Color.FromArgb(248, 250, 252), Color.FromArgb(30, 41, 59), 174);
-            btnOpenRegDir.FlatAppearance.BorderSize = 1;
-            btnOpenRegDir.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            var btnOpenRegDir = MakeResponsiveButton("打开紧急恢复 .reg 目录", Color.FromArgb(248, 250, 252), Color.FromArgb(30, 41, 59), false, S(32), S(12), _colBorder);
+            btnOpenRegDir.Margin = new Padding(0, 0, 0, S(4));
             btnOpenRegDir.Click += (s, e) =>
             {
                 try { Process.Start("explorer.exe", AppConfig.DataDirectory); } catch { }
@@ -932,30 +1026,33 @@ namespace InstallRedirector
             flowRec.Controls.AddRange(new Control[] { btnRestoreBackup, btnForceDefault, btnOpenRegDir });
             grpRecovery.Controls.Add(flowRec);
 
-            // Live registry table
-            var liveHeader = new Panel { Dock = DockStyle.Top, Height = 30 };
+            var liveHeader = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                Padding = new Padding(0, S(8), 0, S(4))
+            };
+            liveHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            liveHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            liveHeader.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
             var lblLive = new Label
             {
                 Text = "当前系统注册表与目录实时状态（完全透明可查）：",
                 AutoSize = true,
-                Location = new Point(2, 8),
+                Anchor = AnchorStyles.Left,
                 Font = new Font("Microsoft YaHei UI", 8.8F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(30, 41, 59)
+                ForeColor = Color.FromArgb(30, 41, 59),
+                Margin = new Padding(0)
             };
-            var btnRefreshReg = new Button
-            {
-                Text = "刷新状态",
-                Size = new Size(78, 24),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(714, 4),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(248, 250, 252),
-                Font = new Font("Microsoft YaHei UI", 8.2F),
-                Cursor = Cursors.Hand
-            };
-            btnRefreshReg.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            var btnRefreshReg = MakeResponsiveButton("刷新状态", Color.FromArgb(248, 250, 252), Color.FromArgb(51, 65, 85), false, S(24), S(10), _colBorder);
+            btnRefreshReg.Font = new Font("Microsoft YaHei UI", 8.2F);
             btnRefreshReg.Click += (s, e) => RefreshLiveRegistryView();
-            liveHeader.Controls.AddRange(new Control[] { lblLive, btnRefreshReg });
+            liveHeader.Controls.Add(lblLive, 0, 0);
+            liveHeader.Controls.Add(btnRefreshReg, 1, 0);
 
             _lvLiveReg = new ListView
             {
@@ -964,16 +1061,80 @@ namespace InstallRedirector
                 FullRowSelect = true,
                 GridLines = true
             };
-            _lvLiveReg.Columns.Add("系统项", 240);
-            _lvLiveReg.Columns.Add("当前值", 270);
-            _lvLiveReg.Columns.Add("状态", 85);
-            _lvLiveReg.Columns.Add("注册表位置", 190);
+            _lvLiveReg.Columns.Add("系统项", S(255));
+            _lvLiveReg.Columns.Add("当前值", S(275));
+            _lvLiveReg.Columns.Add("状态", S(95));
+            _lvLiveReg.Columns.Add("注册表位置", S(220));
 
             tab.Controls.Add(_lvLiveReg);
             tab.Controls.Add(liveHeader);
             tab.Controls.Add(grpRecovery);
             tab.Controls.Add(grpSettings);
             return tab;
+        }
+
+        private CheckBox MakeEngineCheckBox(string text)
+        {
+            return new CheckBox
+            {
+                Text = text,
+                AutoSize = true,
+                Dock = DockStyle.Fill,
+                Margin = new Padding(S(2), S(3), S(10), S(3))
+            };
+        }
+
+        private Label MakeWrapInfoLabel(string text)
+        {
+            var lbl = new Label
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                Text = text,
+                ForeColor = Color.FromArgb(71, 85, 105),
+                Font = new Font("Microsoft YaHei UI", 8.6F),
+                Padding = new Padding(0, 0, 0, S(6))
+            };
+            lbl.ParentChanged += (s, e) =>
+            {
+                if (lbl.Parent != null)
+                {
+                    lbl.Parent.SizeChanged += (ps, pe) =>
+                    {
+                        int maxW = Math.Max(S(300), lbl.Parent.ClientSize.Width - lbl.Parent.Padding.Horizontal - S(8));
+                        lbl.MaximumSize = new Size(maxW, 0);
+                    };
+                }
+            };
+            return lbl;
+        }
+
+        private Button MakeResponsiveButton(
+            string text, Color back, Color fore, bool bold, int minHeight, int hPad, Color? border = null)
+        {
+            var btn = new Button
+            {
+                Text = text,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(0, minHeight),
+                Padding = new Padding(hPad, S(3), hPad, S(3)),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = back,
+                ForeColor = fore,
+                Font = new Font("Microsoft YaHei UI", bold ? 9F : 8.8F, bold ? FontStyle.Bold : FontStyle.Regular),
+                Cursor = Cursors.Hand
+            };
+            if (border.HasValue)
+            {
+                btn.FlatAppearance.BorderSize = 1;
+                btn.FlatAppearance.BorderColor = border.Value;
+            }
+            else
+            {
+                btn.FlatAppearance.BorderSize = 0;
+            }
+            return btn;
         }
 
         private void InitializeTray()
@@ -1038,7 +1199,6 @@ namespace InstallRedirector
                 RegistryRedirector.IsAdministrator() ? "是" : "否",
                 Environment.UserName));
 
-            // Crash recovery check: if a previous session crashed while registry redirect was active, recover cleanly first
             if (_registry.HasDirtyBackup())
             {
                 AppendLog("[安全自检] 检测到上次运行可能异常退出导致注册表尚未恢复，正在自动恢复原始备份...");
@@ -1071,7 +1231,6 @@ namespace InstallRedirector
 
         private void OnMainFormClosing(object sender, FormClosingEventArgs e)
         {
-            // Always restore system registry cleanly on close/exit!
             if (_redirectActive)
             {
                 StopRedirect();
@@ -1088,12 +1247,12 @@ namespace InstallRedirector
 
         private void OnSystemSessionEnding(object sender, SessionEndingEventArgs e)
         {
-            // Emergency restore during Windows shutdown/restart/logoff
             if (_redirectActive || _registry.IsActive)
             {
                 try
                 {
                     _watcher.Stop();
+                    _autoLinker.StopAndFinalize(runFinalSweep: false);
                     string ignoredErr;
                     _registry.Restore(out ignoredErr);
                 }
@@ -1169,7 +1328,6 @@ namespace InstallRedirector
             _countdownTimer.Stop();
             _watcher.Stop();
 
-            // Final sweep to ensure every newly installed app in D:\Software has its C-drive compatibility junction
             int finalLinks = _autoLinker.StopAndFinalize(runFinalSweep: true);
             int totalSessionLinks = _autoLinker.SessionCreatedCount;
 
@@ -1325,7 +1483,6 @@ namespace InstallRedirector
 
         private void HandleUiRewritten(RewriteRecord rec)
         {
-            // Feed exact rewritten C -> D mapping into AutoLinkManager so compatibility links match exact original path
             _autoLinker.RegisterUiRewriteHint(rec.OriginalPath, rec.RewrittenPath);
 
             if (InvokeRequired)
@@ -1502,7 +1659,7 @@ namespace InstallRedirector
 
             _btnScanCDrive.Enabled = false;
             _btnScanCDrive.Text = "正在扫描...";
-            Task.Run(() => _cMonitor.ScanNewFolders()).ContinueWith(t =>
+            Task.Run(() => _cMonitor.ScanNewFolders(includeJunctions: false)).ContinueWith(t =>
             {
                 BeginInvoke(new Action(() =>
                 {
@@ -1512,11 +1669,11 @@ namespace InstallRedirector
                     PopulateNewFoldersList(t.Result);
                     if (t.Result.Count == 0)
                     {
-                        AppendLog("[C盘检测] 扫描完成：未发现新增的 C 盘程序目录（说明安装已成功落入目标盘）。");
+                        AppendLog("[C盘检测] 扫描完成：未发现新增的 C 盘实体目录（说明安装已成功落入目标盘）。");
                     }
                     else
                     {
-                        AppendLog(string.Format("[C盘检测] 扫描完成：发现 {0} 个新增 C 盘目录。", t.Result.Count));
+                        AppendLog(string.Format("[C盘检测] 扫描完成：发现 {0} 个新增 C 盘实体目录。", t.Result.Count));
                     }
                 }));
             });
@@ -1565,7 +1722,7 @@ namespace InstallRedirector
         {
             string targetRoot = _config.GetTargetForX64();
             string msg = string.Format(
-                "即将把以下目录无损迁移到 {0}，并在原位置创建 NTFS 目录联接 (Junction)：\n\n源目录：{1}\n目标根目录：{0}\n\n迁移前请确保该软件已完全退出。是否继续？",
+                "即将把以下目录无损迁移到目标盘，并在原位置创建 NTFS 目录联接 (Junction)：\n\n源目录：{1}\n目标根目录：{0}\n\n迁移前请确保该软件已完全退出。是否继续？",
                 targetRoot, sourceFolder);
 
             if (MessageBox.Show(msg, "确认无损迁移", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
@@ -1592,7 +1749,7 @@ namespace InstallRedirector
                     {
                         RefreshMigrationsList();
                         RefreshCompatLinksList();
-                        if (_cMonitor.HasSnapshot) PopulateNewFoldersList(_cMonitor.ScanNewFolders());
+                        if (_cMonitor.HasSnapshot) PopulateNewFoldersList(_cMonitor.ScanNewFolders(includeJunctions: false));
                         MessageBox.Show("迁移成功！\n\n实际文件已移至：\n" + t.Result.Item2 + "\n\n原 C 盘路径已创建透明软链接，软件可照常运行。",
                             "迁移成功", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }
@@ -1774,23 +1931,6 @@ namespace InstallRedirector
             _logBox.ScrollToCaret();
         }
 
-        private static Button MakeActionButton(string text, Color back, Color fore, int width)
-        {
-            var btn = new Button
-            {
-                Text = text,
-                Size = new Size(width, 30),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = back,
-                ForeColor = fore,
-                Margin = new Padding(0, 0, 8, 0),
-                Font = new Font("Microsoft YaHei UI", 8.8F),
-                Cursor = Cursors.Hand
-            };
-            btn.FlatAppearance.BorderSize = 0;
-            return btn;
-        }
-
         private static Icon CreateStatusIcon(Color accent)
         {
             using (var bmp = new Bitmap(32, 32))
@@ -1808,7 +1948,6 @@ namespace InstallRedirector
                     pen.StartCap = LineCap.Round;
                     pen.EndCap = LineCap.Round;
                     pen.LineJoin = LineJoin.Round;
-                    // Draw clean "D" + arrow glyph
                     g.DrawLine(pen, 10, 16, 22, 16);
                     g.DrawLine(pen, 17, 10, 23, 16);
                     g.DrawLine(pen, 17, 22, 23, 16);
