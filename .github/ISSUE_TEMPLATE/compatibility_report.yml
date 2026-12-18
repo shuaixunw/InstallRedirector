@@ -1,0 +1,27 @@
+name: Installer Compatibility Report
+description: Share how a specific software installer behaved (worked great / needs special handling)
+labels: ["compatibility"]
+body:
+  - type: input
+    id: software
+    attributes:
+      label: Software Name & Version
+      placeholder: e.g. Logitech G HUB 2026.8 / Adobe / WeChat / 7-Zip
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Result
+      options:
+        - "Worked out of the box (redirected + launches cleanly)"
+        - "Redirected to D:, but failed to launch (needed extra symlink)"
+        - "Ignored redirect and installed silently to C: (used C-Drive Migrator)"
+        - "Failed / Other"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Details / Workaround
+      placeholder: Share which paths the installer used (Program Files, AppData, ProgramData) or any error message.

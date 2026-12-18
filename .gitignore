@@ -1,0 +1,26 @@
+# Compiled binaries (distributed via GitHub Releases)
+*.exe
+*.pdb
+*.dll
+tests/bin/
+
+# Local runtime state & emergency recovery exports
+*.reg
+config.json
+backup_state.json
+compat_links.json
+migrations.json
+
+# Local machine-specific helper scripts & drafts
+Fix-LGHUB.ps1
+修复罗技GHUB启动.bat
+PROMOTION_DRAFTS.md
+
+# IDE / OS artifacts
+.vs/
+.vscode/
+.cursor/
+*.user
+*.suo
+Thumbs.db
+.DS_Store
