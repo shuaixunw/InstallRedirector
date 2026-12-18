@@ -22,6 +22,7 @@ if ($LASTEXITCODE -ne 0) { throw "MockWindowApp compilation failed" }
 
 Write-Host "Compiling TestRunner.exe..."
 $coreSources = @(
+    "L.cs",
     "AppConfig.cs",
     "NativeMethods.cs",
     "PathRewriter.cs",

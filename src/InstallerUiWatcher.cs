@@ -109,7 +109,7 @@ namespace InstallRedirector
             // UI Automation works cleanly from MTA thread
             _workerThread.SetApartmentState(ApartmentState.MTA);
             _workerThread.Start();
-            Log("[界面监控] 已启动安装向导路径框实时监控。");
+            Log(L.T("[界面监控] 已启动安装向导路径框实时监控。", "[UIWatcher] Real-time installer path textbox monitoring started."));
         }
 
         public void Stop()
@@ -125,7 +125,7 @@ namespace InstallRedirector
             }
             catch { }
             _workerThread = null;
-            Log("[界面监控] 已停止安装向导路径框监控。");
+            Log(L.T("[界面监控] 已停止安装向导路径框监控。", "[UIWatcher] Real-time installer path monitoring stopped."));
         }
 
         public void ResetRewrittenHistory()
@@ -490,7 +490,9 @@ namespace InstallRedirector
                 Method = method
             };
 
-            Log(string.Format("[界面自动改写/{0}]「{1}」：{2}  -->  {3}",
+            Log(L.F(
+                "[界面自动改写/{0}]「{1}」：{2}  -->  {3}",
+                "[UIRewrite/{0}] \"{1}\": {2}  -->  {3}",
                 method,
                 string.IsNullOrEmpty(cand.Title) ? cand.ProcessName : cand.Title,
                 originalPath,

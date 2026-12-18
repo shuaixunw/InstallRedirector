@@ -170,7 +170,9 @@ namespace InstallRedirector
                 Name = "AutoLinkManagerThread"
             };
             _workerThread.Start();
-            Log("[自动软链接] 已启动实时目录监控：新安装到目标盘的软件将自动在 C 盘补建 0 字节兼容软链接。");
+            Log(L.T(
+                "[自动软链接] 已启动实时目录监控：新安装到目标盘的软件将自动在 C 盘补建 0 字节兼容软链接。",
+                "[AutoLink] Real-time watcher started: newly installed apps on target drive will automatically get 0-byte compatibility junctions on C:."));
         }
 
         public void UpdateTargets(string targetX64, string targetX86, bool separateX86)
@@ -455,7 +457,7 @@ namespace InstallRedirector
 
             if (string.IsNullOrWhiteSpace(targetAppFolder) || !Directory.Exists(targetAppFolder))
             {
-                message = "所选目录不存在：" + targetAppFolder;
+                message = L.T("所选目录不存在：", "Selected folder does not exist: ") + targetAppFolder;
                 return created;
             }
 
@@ -463,13 +465,15 @@ namespace InstallRedirector
             string folderName = Path.GetFileName(cleanTarget);
             if (string.IsNullOrWhiteSpace(folderName))
             {
-                message = "请选择具体的软件子目录（例如 D:\\Software\\MyApp），不要直接选根目录。";
+                message = L.T(
+                    "请选择具体的软件子目录（例如 D:\\Software\\MyApp），不要直接选根目录。",
+                    "Please select a specific app subfolder (e.g. D:\\Software\\MyApp), not a drive root.");
                 return created;
             }
 
             if (CDriveMonitor.IsJunctionOrSymlink(cleanTarget))
             {
-                message = "该目录本身已经是软链接。";
+                message = L.T("该目录本身已经是软链接。", "This folder is already a symlink/junction.");
                 return created;
             }
 
@@ -522,11 +526,16 @@ namespace InstallRedirector
 
             if (created.Count == 0)
             {
-                message = "未新建任何软链接（可能 C 盘同名目录或软链接已存在，或缺少管理员权限）。";
+                message = L.T(
+                    "未新建任何软链接（可能 C 盘同名目录或软链接已存在，或缺少管理员权限）。",
+                    "No new junctions created (a matching C: folder/junction may already exist, or Administrator permission is missing).");
             }
             else
             {
-                message = string.Format("已成功为 {0} 创建 {1} 个 0 字节兼容软链接！", folderName, created.Count);
+                message = L.F(
+                    "已成功为 {0} 创建 {1} 个 0 字节兼容软链接！",
+                    "Successfully created {1} 0-byte compatibility junction(s) for {0}!",
+                    folderName, created.Count);
             }
             return created;
         }
@@ -612,7 +621,7 @@ namespace InstallRedirector
                 string err;
                 if (!CDriveMonitor.CreateJunction(cleanLink, cleanTarget, out err))
                 {
-                    Log(string.Format("[自动软链接/提示] 未能创建 {0} -> {1}：{2}", cleanLink, cleanTarget, err));
+                    Log(L.F("[自动软链接/提示] 未能创建 {0} -> {1}：{2}", "[AutoLink/Info] Could not create {0} -> {1}: {2}", cleanLink, cleanTarget, err));
                     return false;
                 }
 
@@ -635,14 +644,17 @@ namespace InstallRedirector
                 }
 
                 createdRecord = rec;
-                Log(string.Format("[自动软链接/{0}] 已自动创建 0 字节兼容软链接：{1}  ==>  {2}", category, cleanLink, cleanTarget));
+                Log(L.F(
+                    "[自动软链接/{0}] 已自动创建 0 字节兼容软链接：{1}  ==>  {2}",
+                    "[AutoLink/{0}] Created 0-byte compatibility junction: {1}  ==>  {2}",
+                    category, cleanLink, cleanTarget));
                 var handler = OnLinkCreated;
                 if (handler != null) handler(rec);
                 return true;
             }
             catch (Exception ex)
             {
-                Log(string.Format("[自动软链接/提示] 创建 {0} 时发生异常：{1}", cleanLink, ex.Message));
+                Log(L.F("[自动软链接/提示] 创建 {0} 时发生异常：{1}", "[AutoLink/Info] Error creating {0}: {1}", cleanLink, ex.Message));
                 return false;
             }
         }
@@ -660,7 +672,9 @@ namespace InstallRedirector
                     string _;
                     if (RemoveCompatLink(rec, out _, _storageFilePath))
                     {
-                        Log("[自动软链接/清理] 安装临时目录已消失，自动清理空软链接：" + rec.LinkPath);
+                        Log(L.T(
+                            "[自动软链接/清理] 安装临时目录已消失，自动清理空软链接：",
+                            "[AutoLink/Cleanup] Removed dangling temporary junction: ") + rec.LinkPath);
                     }
                 }
             }
@@ -671,7 +685,7 @@ namespace InstallRedirector
             error = null;
             if (rec == null || string.IsNullOrWhiteSpace(rec.LinkPath))
             {
-                error = "记录为空。";
+                error = L.T("记录为空。", "Record is null.");
                 return false;
             }
 
@@ -683,7 +697,9 @@ namespace InstallRedirector
                     {
                         if (!CDriveMonitor.IsJunctionOrSymlink(rec.LinkPath))
                         {
-                            error = "安全拦截：该路径是真实文件夹而非软链接，已拒绝删除以保护数据！";
+                            error = L.T(
+                                "安全拦截：该路径是真实文件夹而非软链接，已拒绝删除以保护数据！",
+                                "Safety block: path is a real folder rather than a junction; deletion refused to protect data.");
                             return false;
                         }
                         // Non-recursive Directory.Delete removes ONLY the NTFS Junction reparse point, NEVER target files!
@@ -696,12 +712,14 @@ namespace InstallRedirector
                     SaveCompatLinks(path, all);
                 }
 
-                Log("[软链接管理] 已移除兼容软链接（软件本体保留未动）：" + rec.LinkPath);
+                Log(L.T(
+                    "[软链接管理] 已移除兼容软链接（软件本体保留未动）：",
+                    "[CompatLink] Removed compatibility junction (app files untouched): ") + rec.LinkPath);
                 return true;
             }
             catch (Exception ex)
             {
-                error = "删除软链接失败：" + ex.Message;
+                error = L.T("删除软链接失败：", "Failed to remove junction: ") + ex.Message;
                 return false;
             }
         }
@@ -730,7 +748,7 @@ namespace InstallRedirector
             if (cleaned > 0)
             {
                 SaveCompatLinks(path, all);
-                Log(string.Format("[软链接管理] 已清理 {0} 条失效软链接记录。", cleaned));
+                Log(L.F("[软链接管理] 已清理 {0} 条失效软链接记录。", "[CompatLink] Cleaned up {0} broken junction record(s).", cleaned));
             }
             return cleaned;
         }

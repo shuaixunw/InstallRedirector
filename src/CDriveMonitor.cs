@@ -87,7 +87,9 @@ namespace InstallRedirector
                 }
                 _snapshots[root] = set;
             }
-            Log("[C盘监控] 已记录当前 C 盘程序目录快照，安装结束后可一键检测新增目录。");
+            Log(L.T(
+                "[C盘监控] 已记录当前 C 盘程序目录快照，安装结束后可一键检测新增目录。",
+                "[CDriveMonitor] Baseline snapshot of C: program folders captured."));
         }
 
         public List<DetectedNewFolder> ScanNewFolders(bool includeJunctions = false)
@@ -161,13 +163,13 @@ namespace InstallRedirector
 
             if (string.IsNullOrWhiteSpace(sourceFolder) || !Directory.Exists(sourceFolder))
             {
-                error = "源目录不存在：" + sourceFolder;
+                error = L.T("源目录不存在：", "Source folder does not exist: ") + sourceFolder;
                 return false;
             }
 
             if (IsJunctionOrSymlink(sourceFolder))
             {
-                error = "该目录已经是软链接/目录联接，无需重复迁移。";
+                error = L.T("该目录已经是软链接/目录联接，无需重复迁移。", "This folder is already a junction/symlink.");
                 return false;
             }
 
@@ -180,7 +182,7 @@ namespace InstallRedirector
             string folderName = Path.GetFileName(sourceFolder.TrimEnd('\\', '/'));
             if (string.IsNullOrEmpty(folderName))
             {
-                error = "无效的源目录名称。";
+                error = L.T("无效的源目录名称。", "Invalid source folder name.");
                 return false;
             }
 
@@ -191,7 +193,7 @@ namespace InstallRedirector
                 fullSource.Equals(@"C:\Windows", StringComparison.OrdinalIgnoreCase) ||
                 fullSource.Equals(@"C:\Users", StringComparison.OrdinalIgnoreCase))
             {
-                error = "禁止直接迁移系统根目录，请选择具体的软件子目录。";
+                error = L.T("禁止直接迁移系统根目录，请选择具体的软件子目录。", "Refusing to migrate a protected system root directory. Please select an individual app subfolder.");
                 return false;
             }
 
@@ -199,7 +201,7 @@ namespace InstallRedirector
             var runningProcs = FindProcessesRunningFrom(fullSource);
             if (runningProcs.Count > 0)
             {
-                error = "检测到以下程序正在运行并占用该目录，请先退出后再迁移：\n" + string.Join(", ", runningProcs);
+                error = L.T("检测到以下程序正在运行并占用该目录，请先退出后再迁移：\n", "The following running processes are using this folder. Please close them first:\n") + string.Join(", ", runningProcs);
                 return false;
             }
 
@@ -254,7 +256,7 @@ namespace InstallRedirector
 
             try
             {
-                Log(string.Format("[软链接搬家] 正在复制 {0} -> {1} ...", fullSource, targetFolder));
+                Log(L.F("[软链接搬家] 正在复制 {0} -> {1} ...", "[Migration] Copying {0} -> {1} ...", fullSource, targetFolder));
                 CopyDirectoryRecursive(fullSource, targetFolder);
 
                 // Rename original directory first (atomic check that nothing locks the folder!)
@@ -272,7 +274,7 @@ namespace InstallRedirector
                         string _;
                         CreateJunction(targetFolder, fullSource, out _);
                     }
-                    error = "创建目录联接 (Junction) 失败：" + mkErr;
+                    error = L.T("创建目录联接 (Junction) 失败：", "Failed to create NTFS Directory Junction: ") + mkErr;
                     return false;
                 }
 
@@ -289,7 +291,7 @@ namespace InstallRedirector
                 });
                 SaveMigrations(migrationsFilePath ?? AppConfig.MigrationsFilePath, records);
 
-                Log(string.Format("[软链接搬家] 迁移成功！{0} ==> {1}", fullSource, targetFolder));
+                Log(L.F("[软链接搬家] 迁移成功！{0} ==> {1}", "[Migration] Migrated successfully! {0} ==> {1}", fullSource, targetFolder));
                 return true;
             }
             catch (Exception ex)
@@ -308,7 +310,7 @@ namespace InstallRedirector
                     string ignoredErr;
                     CreateJunction(targetFolder, fullSource, out ignoredErr);
                 }
-                error = "迁移失败（已自动回滚，未丢失任何文件）：" + ex.Message;
+                error = L.T("迁移失败（已自动回滚，未丢失任何文件）：", "Migration failed (rolled back safely, no files lost): ") + ex.Message;
                 return false;
             }
         }
@@ -318,13 +320,13 @@ namespace InstallRedirector
             error = null;
             if (record == null)
             {
-                error = "记录为空。";
+                error = L.T("记录为空。", "Record is null.");
                 return false;
             }
 
             if (!Directory.Exists(record.TargetDPath))
             {
-                error = "目标目录不存在，无法还原：" + record.TargetDPath;
+                error = L.T("目标目录不存在，无法还原：", "Target folder does not exist, cannot revert: ") + record.TargetDPath;
                 return false;
             }
 
@@ -332,7 +334,7 @@ namespace InstallRedirector
             runningProcs.AddRange(FindProcessesRunningFrom(record.TargetDPath));
             if (runningProcs.Count > 0)
             {
-                error = "请先关闭正在使用该目录的程序：\n" + string.Join(", ", runningProcs.Distinct());
+                error = L.T("请先关闭正在使用该目录的程序：\n", "Please close running programs using this folder first:\n") + string.Join(", ", runningProcs.Distinct());
                 return false;
             }
 
@@ -342,7 +344,7 @@ namespace InstallRedirector
                 {
                     if (!IsJunctionOrSymlink(record.OriginalCPath))
                     {
-                        error = "原路径已不是软链接目录，为防止覆盖已取消操作。";
+                        error = L.T("原路径已不是软链接目录，为防止覆盖已取消操作。", "Original path is no longer a junction; canceled to prevent overwriting data.");
                         return false;
                     }
                     // Deleting a junction removes only the reparse point, NOT target files
@@ -357,7 +359,7 @@ namespace InstallRedirector
                 records.RemoveAll(r => string.Equals(r.OriginalCPath, record.OriginalCPath, StringComparison.OrdinalIgnoreCase));
                 SaveMigrations(storePath, records);
 
-                Log(string.Format("[还原搬家] 已将 {0} 完整还原回 {1}", record.TargetDPath, record.OriginalCPath));
+                Log(L.F("[还原搬家] 已将 {0} 完整还原回 {1}", "[Revert] Restored {0} back to {1}", record.TargetDPath, record.OriginalCPath));
                 return true;
             }
             catch (Exception ex)
@@ -368,7 +370,7 @@ namespace InstallRedirector
                     string _;
                     CreateJunction(record.OriginalCPath, record.TargetDPath, out _);
                 }
-                error = "还原失败：" + ex.Message;
+                error = L.T("还原失败：", "Revert failed: ") + ex.Message;
                 return false;
             }
         }

@@ -17,6 +17,7 @@ namespace InstallRedirectorTests
             string mockExe = args.Length > 0 ? args[0] : null;
             Console.WriteLine("=== InstallRedirector Automated Verification Suite ===");
 
+            RunTest("Localization: Bilingual Mode Switching (auto / zh / en)", TestLocalization);
             RunTest("PathRewriter: Standard C:\\Program Files & (x86) & UserProgramFiles", TestPathRewriter);
             RunTest("InstallerLauncher: Signature Detection & CLI Argument Formatting", TestInstallerAnalysis);
             RunTest("InstallerLauncher: Child Process Environment Variable Injection", TestEnvInjection);
@@ -64,6 +65,21 @@ namespace InstallRedirectorTests
         private static void AssertTrue(bool cond, string label)
         {
             if (!cond) throw new Exception("Assertion failed: " + label);
+        }
+
+        private static void TestLocalization()
+        {
+            L.SetLanguage("en");
+            AssertTrue(!L.IsChinese && L.Mode == "en", "English mode set");
+            AssertEqual("Start Redirection", L.T("开启安装重定向", "Start Redirection"), "English T()");
+            AssertEqual("Target: D:\\Software", L.F("目标：{0}", "Target: {0}", @"D:\Software"), "English F()");
+
+            L.SetLanguage("zh");
+            AssertTrue(L.IsChinese && L.Mode == "zh", "Chinese mode set");
+            AssertEqual("开启安装重定向", L.T("开启安装重定向", "Start Redirection"), "Chinese T()");
+
+            L.SetLanguage("auto");
+            AssertTrue(L.Mode == "auto", "Auto mode set");
         }
 
         private static void TestPathRewriter()

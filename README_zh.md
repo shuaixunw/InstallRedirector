@@ -6,8 +6,9 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20(x64)-blue.svg)](#快速上手)
-[![Dependencies](https://img.shields.io/badge/Dependencies-零依赖%20(~115%20KB)-brightgreen.svg)](#从源码编译与测试)
+[![Dependencies](https://img.shields.io/badge/Dependencies-零依赖%20(~148%20KB)-brightgreen.svg)](#从源码编译与测试)
 [![Release](https://img.shields.io/github/v/release/shuaixunw/InstallRedirector?label=直接下载%20EXE)](https://github.com/shuaixunw/InstallRedirector/releases/latest)
+[![UI](https://img.shields.io/badge/UI-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%2F%20English-purple.svg)](#快速上手)
 
 [English](README.md) | **简体中文**
 
@@ -44,7 +45,7 @@
 | 自动为新装软件补建 C 盘 0 字节兼容软链接（防装在 D 盘打不开） | ❌ | 需事后手动 | ✅ **全自动** |
 | 自动兼容跨盘 `D:\ProgramData` ↔ `C:\ProgramData`（如罗技 G HUB） | ❌ | ❌ | ✅ **全自动** |
 | 检测强制写 C 盘的流氓/静默软件并一键无损搬家（支持还原） | ❌ | 需手动 | ✅ 内置 |
-| 零第三方依赖、原生单文件（约 115 KB） | ✅ | ✅ | ✅ |
+| 零第三方依赖、原生双语单文件（自动跟随系统语言 + 一键中/英切换，约 148 KB） | ✅ | ✅ | ✅ |
 
 ---
 
@@ -79,7 +80,7 @@ flowchart LR
 
 ## 安全与自动恢复机制
 
-- **写前完整备份**：每次修改前都会把原始注册表键值及类型原子写入 `%ProgramData%\InstallRedirector\backup_state.json`，并同步导出可随时双击还原的 `紧急恢复默认注册表.reg`。
+- **写前完整备份**：每次修改前都会把原始注册表键值及类型原子写入 `%ProgramData%\InstallRedirector\backup_state.json`，并同步导出可随时双击还原的 `Restore-Default-Registry.reg`。
 - **五重自动恢复触发**：点击「停止并恢复」、关闭主窗口、Windows 关机/注销、达到安全倒计时（默认 **30 分钟**，可调），或遇到断电/崩溃后下次启动，均会自动恢复系统原始设置。
 - **完全透明可查**：「设置与安全恢复」页实时展示当前注册表与 KnownFolder 状态，并提供一键「强制恢复 Windows 默认 (`C:\Program Files`)」。
 
@@ -87,7 +88,7 @@ flowchart LR
 
 ## 快速上手
 
-1. 前往 [Releases 页面](https://github.com/shuaixunw/InstallRedirector/releases/latest) 下载最新的 **`InstallRedirector.exe`**（仅约 115 KB，免安装）。
+1. 前往 [Releases 页面](https://github.com/shuaixunw/InstallRedirector/releases/latest) 下载最新的 **`InstallRedirector.exe`**（仅约 148 KB，内置中英双语自动识别，顶部支持一键 `EN / 中文` 切换）。
 2. 双击运行并点击 UAC 管理员授权。
 3. 软件打开后默认自动开启重定向与自动软链接（顶部显示绿色状态栏 `-> D:\Software`）。
 4. 像平时一样双击运行安装包（或把 `.exe`/`.msi` 拖入窗口代理启动）。
@@ -103,7 +104,7 @@ flowchart LR
 # 编译单文件 InstallRedirector.exe
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 
-# 运行全部 7 项自动化验证测试（含真实 WinForms 模拟向导改写、自动兼容软链接与 NTFS Junction 迁移测试）
+# 运行全部 8 项自动化验证测试（含双语切换、真实 WinForms 模拟向导改写、自动兼容软链接与 NTFS Junction 迁移测试）
 powershell -ExecutionPolicy Bypass -File .\tests\run_tests.ps1
 ```
 

@@ -41,7 +41,7 @@ namespace InstallRedirector
             {
                 FilePath = filePath,
                 Kind = InstallerKind.Unknown,
-                KindDisplayName = "通用 EXE 安装程序"
+                KindDisplayName = L.T("通用 EXE 安装程序", "Generic EXE Installer")
             };
 
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
@@ -100,27 +100,27 @@ namespace InstallRedirector
             switch (result.Kind)
             {
                 case InstallerKind.InnoSetup:
-                    result.KindDisplayName = "Inno Setup 安装程序（支持 /DIR 参数）";
+                    result.KindDisplayName = L.T("Inno Setup 安装程序（支持 /DIR 参数）", "Inno Setup Installer (supports /DIR)");
                     result.SupportsNativeDirFlag = true;
                     break;
                 case InstallerKind.Nsis:
-                    result.KindDisplayName = "NSIS 安装程序（支持 /D 参数）";
+                    result.KindDisplayName = L.T("NSIS 安装程序（支持 /D 参数）", "NSIS Installer (supports /D)");
                     result.SupportsNativeDirFlag = true;
                     break;
                 case InstallerKind.WixBurn:
-                    result.KindDisplayName = "WiX Burn 安装程序";
+                    result.KindDisplayName = L.T("WiX Burn 安装程序", "WiX Burn Installer");
                     break;
                 case InstallerKind.InstallShield:
-                    result.KindDisplayName = "InstallShield 安装程序";
+                    result.KindDisplayName = L.T("InstallShield 安装程序", "InstallShield Installer");
                     break;
                 case InstallerKind.SquirrelOrElectron:
-                    result.KindDisplayName = "Squirrel / Electron 静默安装包（建议使用软链接搬家配合）";
+                    result.KindDisplayName = L.T("Squirrel / Electron 静默安装包（建议使用软链接搬家配合）", "Squirrel / Electron Installer (use C-Drive Migrator if needed)");
                     break;
                 case InstallerKind.SevenZipSfx:
-                    result.KindDisplayName = "7-Zip 自解压安装包";
+                    result.KindDisplayName = L.T("7-Zip 自解压安装包", "7-Zip SFX Installer");
                     break;
                 default:
-                    result.KindDisplayName = "通用 EXE 安装程序";
+                    result.KindDisplayName = L.T("通用 EXE 安装程序", "Generic EXE Installer");
                     break;
             }
 
@@ -262,8 +262,14 @@ namespace InstallRedirector
 
             Process proc = Process.Start(psi);
             launchedSummary = string.IsNullOrWhiteSpace(extraArgs)
-                ? string.Format("已代理启动 {0}（已注入 ProgramFiles={1} 环境变量）", Path.GetFileName(installerPath), targetX64)
-                : string.Format("已代理启动 {0}（环境变量 + 参数 {1}）", Path.GetFileName(installerPath), extraArgs);
+                ? L.F(
+                    "已代理启动 {0}（已注入 ProgramFiles={1} 环境变量）",
+                    "Launched {0} with injected ProgramFiles={1} environment",
+                    Path.GetFileName(installerPath), targetX64)
+                : L.F(
+                    "已代理启动 {0}（环境变量 + 参数 {1}）",
+                    "Launched {0} with injected env + args {1}",
+                    Path.GetFileName(installerPath), extraArgs);
 
             return proc;
         }
@@ -310,7 +316,10 @@ namespace InstallRedirector
 
         public static void RegisterContextMenu(string exePath, string targetDir)
         {
-            string label = string.Format("安装到 {0} (InstallRedirector)", AppConfig.NormalizeTargetDir(targetDir));
+            string label = L.F(
+                "安装到 {0} (InstallRedirector)",
+                "Install to {0} (InstallRedirector)",
+                AppConfig.NormalizeTargetDir(targetDir));
             string cmd = string.Format("\"{0}\" --launch \"%1\"", exePath);
 
             RegisterSingleMenu(ExeContextKey, label, exePath, cmd);

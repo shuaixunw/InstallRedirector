@@ -35,8 +35,11 @@ namespace InstallRedirector
                 Application.ThreadException += (s, e) =>
                 {
                     EmergencyRestoreOnCrash();
-                    MessageBox.Show("程序发生未处理异常，已自动尝试恢复系统默认安装目录设置：\n\n" + e.Exception.Message,
-                        "InstallRedirector 异常保护", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show(
+                        L.T("程序发生未处理异常，已自动尝试恢复系统默认安装目录设置：\n\n",
+                            "An unhandled error occurred. System default install directory settings have been auto-restored:\n\n") + e.Exception.Message,
+                        L.T("InstallRedirector 异常保护", "InstallRedirector Crash Protection"),
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
                 };
 
                 using (var form = new MainForm(launchFile))

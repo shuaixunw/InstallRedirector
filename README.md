@@ -6,14 +6,15 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20(x64)-blue.svg)](#quick-start)
-[![Dependencies](https://img.shields.io/badge/Dependencies-Zero%20(~115%20KB)-brightgreen.svg)](#build-from-source)
+[![Dependencies](https://img.shields.io/badge/Dependencies-Zero%20(~148%20KB)-brightgreen.svg)](#build-from-source)
 [![Release](https://img.shields.io/github/v/release/shuaixunw/InstallRedirector?label=Download)](https://github.com/shuaixunw/InstallRedirector/releases/latest)
+[![UI](https://img.shields.io/badge/UI-English%20%2F%20%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-purple.svg)](#quick-start)
 
 **English** | [简体中文](README_zh.md)
 
 <br />
 
-<img src="docs/screenshot.png" alt="InstallRedirector Main UI" width="840" />
+<img src="docs/screenshot_en.png" alt="InstallRedirector Main UI (English)" width="840" />
 
 </div>
 
@@ -44,7 +45,7 @@ Your app lands cleanly in `D:\Software`, **0-byte compatibility NTFS junctions**
 | Auto-creates 0-byte `C:\Program Files` compatibility junctions (prevents broken launches) | ❌ | Manual after install | ✅ **Automatic** |
 | Auto-handles cross-drive `D:\ProgramData` ↔ `C:\ProgramData` checks (e.g., G HUB) | ❌ | ❌ | ✅ **Automatic** |
 | Catches silent/stubborn `C:` installers & migrates via NTFS Junction | ❌ | Manual | ✅ Built-in |
-| Zero runtime dependencies (~115 KB native executable) | ✅ | ✅ | ✅ |
+| Zero runtime dependencies (~148 KB single bilingual executable, auto EN / 中文) | ✅ | ✅ | ✅ |
 
 ---
 
@@ -79,7 +80,7 @@ flowchart LR
 
 ## Safety & Auto-Recovery
 
-- **Backup before every write**: Captures exact original registry values and value kinds to `%ProgramData%\InstallRedirector\backup_state.json` and writes a double-clickable emergency `紧急恢复默认注册表.reg` file before making any change.
+- **Backup before every write**: Captures exact original registry values and value kinds to `%ProgramData%\InstallRedirector\backup_state.json` and writes a double-clickable emergency `Restore-Default-Registry.reg` file before making any change.
 - **Multi-layered auto-restore**: Original settings are restored automatically when you:
   1. Click **Stop & Restore**,
   2. Close the window,
@@ -92,7 +93,7 @@ flowchart LR
 
 ## Quick Start
 
-1. Download **`InstallRedirector.exe`** from the [Latest Release](https://github.com/shuaixunw/InstallRedirector/releases/latest).
+1. Download **`InstallRedirector.exe`** from the [Latest Release](https://github.com/shuaixunw/InstallRedirector/releases/latest) *(single bilingual binary: auto-detects system language and includes a one-click `EN` / `中文` toggle)*.
 2. Run `InstallRedirector.exe` and accept the UAC Administrator prompt *(required to temporarily update `HKLM` registry, rewrite elevated installer UI textboxes past UIPI, and create junctions inside `C:\Program Files`)*.
 3. Redirect mode activates automatically by default (green status banner: `-> D:\Software`).
 4. Run your software installer normally—or drag & drop the `.exe` / `.msi` onto the window for even stronger environment-variable injection.
@@ -105,10 +106,10 @@ flowchart LR
 Zero external SDKs or NuGet packages required—compiles directly with the `.NET Framework 4.x` C# compiler (`csc.exe`) built into Windows 10/11:
 
 ```powershell
-# Compile standalone InstallRedirector.exe (~115 KB)
+# Compile standalone InstallRedirector.exe (~148 KB)
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 
-# Run the automated verification suite (7 tests including live WinForms UI watcher & NTFS junction tests)
+# Run the automated verification suite (8 tests including localization, live WinForms UI watcher & NTFS junction tests)
 powershell -ExecutionPolicy Bypass -File .\tests\run_tests.ps1
 ```
 

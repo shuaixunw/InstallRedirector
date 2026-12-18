@@ -100,7 +100,7 @@ namespace InstallRedirector
             }
             catch (Exception ex)
             {
-                error = "无法创建目标安装目录：" + ex.Message;
+                error = L.T("无法创建目标安装目录：", "Failed to create target directory: ") + ex.Message;
                 return false;
             }
 
@@ -128,7 +128,9 @@ namespace InstallRedirector
             {
                 if (!IsAdministrator())
                 {
-                    warnings.Add("未以管理员身份运行，已跳过系统级 ProgramFilesDir 注册表修改");
+                    warnings.Add(L.T(
+                        "未以管理员身份运行，已跳过系统级 ProgramFilesDir 注册表修改",
+                        "Not running as Administrator; skipped HKLM ProgramFilesDir registry redirection"));
                 }
                 else
                 {
@@ -143,11 +145,14 @@ namespace InstallRedirector
                         SetRegValue(RegistryHive.LocalMachine, RegistryView.Registry32, CurrentVersionSubKey, "ProgramW6432Dir", targetX64, RegistryValueKind.String);
 
                         backup.RedirectedSystemRegistry = true;
-                        Log(string.Format("[注册表] 已临时重定向系统默认安装目录 -> {0}（x86 -> {1}）", targetX64, targetX86));
+                        Log(L.F(
+                            "[注册表] 已临时重定向系统默认安装目录 -> {0}（x86 -> {1}）",
+                            "[Registry] Temporarily redirected ProgramFilesDir -> {0} (x86 -> {1})",
+                            targetX64, targetX86));
                     }
                     catch (Exception ex)
                     {
-                        error = "写入 HKLM 注册表失败：" + ex.Message;
+                        error = L.T("写入 HKLM 注册表失败：", "Failed to write HKLM registry: ") + ex.Message;
                         // Roll back any partial writes
                         string ignoredErr;
                         Restore(out ignoredErr);
@@ -166,17 +171,23 @@ namespace InstallRedirector
                     {
                         // Fallback to User Shell Folders registry entry directly
                         SetRegValue(RegistryHive.CurrentUser, RegistryView.Default, UserShellFoldersSubKey, UserProgramFilesGuid, targetX64, RegistryValueKind.ExpandString);
-                        Log(string.Format("[用户目录] SHSetKnownFolderPath 返回 0x{0:X}，已通过 User Shell Folders 写入 UserProgramFiles -> {1}", hr, targetX64));
+                        Log(L.F(
+                            "[用户目录] SHSetKnownFolderPath 返回 0x{0:X}，已通过 User Shell Folders 写入 UserProgramFiles -> {1}",
+                            "[UserFolder] SHSetKnownFolderPath returned 0x{0:X}; redirected UserProgramFiles via User Shell Folders -> {1}",
+                            hr, targetX64));
                     }
                     else
                     {
-                        Log(string.Format("[用户目录] 已通过官方 API 临时重定向 UserProgramFiles -> {0}", targetX64));
+                        Log(L.F(
+                            "[用户目录] 已通过官方 API 临时重定向 UserProgramFiles -> {0}",
+                            "[UserFolder] Temporarily redirected UserProgramFiles via Shell API -> {0}",
+                            targetX64));
                     }
                     backup.RedirectedUserProgramFiles = true;
                 }
                 catch (Exception ex)
                 {
-                    warnings.Add("重定向 UserProgramFiles 失败：" + ex.Message);
+                    warnings.Add(L.T("重定向 UserProgramFiles 失败：", "Failed to redirect UserProgramFiles: ") + ex.Message);
                 }
             }
 
@@ -186,7 +197,7 @@ namespace InstallRedirector
 
             foreach (string w in warnings)
             {
-                Log("[提示] " + w);
+                Log(L.T("[提示] ", "[Info] ") + w);
             }
             return true;
         }
@@ -211,7 +222,7 @@ namespace InstallRedirector
                     {
                         if (backup.RedirectedSystemRegistry)
                         {
-                            errors.Add("需要管理员权限才能恢复 HKLM\\" + entry.SubKey + "\\" + entry.ValueName);
+                            errors.Add(L.T("需要管理员权限才能恢复 HKLM\\", "Administrator privileges required to restore HKLM\\") + entry.SubKey + "\\" + entry.ValueName);
                         }
                         continue;
                     }
@@ -271,14 +282,14 @@ namespace InstallRedirector
             if (errors.Count > 0)
             {
                 error = string.Join("; ", errors);
-                Log("[警告] 恢复注册表时出现部分错误：" + error);
+                Log(L.T("[警告] 恢复注册表时出现部分错误：", "[Warning] Partial errors while restoring registry: ") + error);
                 return false;
             }
 
             backup.IsActive = false;
             SaveBackupState(AppConfig.BackupFilePath, backup);
             IsActive = false;
-            Log("[注册表] 已完整恢复系统原始默认安装目录设置。");
+            Log(L.T("[注册表] 已完整恢复系统原始默认安装目录设置。", "[Registry] Original system default install directory settings restored."));
             return true;
         }
 
@@ -287,7 +298,7 @@ namespace InstallRedirector
             error = null;
             if (!IsAdministrator())
             {
-                error = "强制恢复系统默认设置需要管理员权限。";
+                error = L.T("强制恢复系统默认设置需要管理员权限。", "Administrator privileges are required to force-restore Windows defaults.");
                 return false;
             }
 
@@ -323,7 +334,9 @@ namespace InstallRedirector
 
                 NativeMethods.BroadcastEnvironmentChange();
                 IsActive = false;
-                Log("[安全恢复] 已强制恢复 Windows 标准默认路径（C:\\Program Files 与 C:\\Program Files (x86)）。");
+                Log(L.T(
+                    "[安全恢复] 已强制恢复 Windows 标准默认路径（C:\\Program Files 与 C:\\Program Files (x86)）。",
+                    "[Recovery] Force-restored standard Windows defaults (C:\\Program Files & C:\\Program Files (x86))."));
                 return true;
             }
             catch (Exception ex)
@@ -341,40 +354,41 @@ namespace InstallRedirector
             string v2 = ReadRegValueString(RegistryHive.LocalMachine, RegistryView.Registry64, CurrentVersionSubKey, "ProgramFilesDir (x86)");
             string v3 = ReadRegValueString(RegistryHive.LocalMachine, RegistryView.Registry64, CurrentVersionSubKey, "ProgramW6432Dir");
             string v4 = ReadRegValueString(RegistryHive.LocalMachine, RegistryView.Registry32, CurrentVersionSubKey, "ProgramFilesDir");
-            string v5 = NativeMethods.GetKnownFolderPath(NativeMethods.FOLDERID_UserProgramFiles) ?? "(未知)";
+            string v5 = NativeMethods.GetKnownFolderPath(NativeMethods.FOLDERID_UserProgramFiles) ?? L.T("(未知)", "(Unknown)");
+            string unset = L.T("(未设置)", "(Not set)");
 
             rows.Add(new LiveRegistryRow
             {
-                Label = "64位默认安装目录 (ProgramFilesDir)",
+                Label = L.T("64位默认安装目录 (ProgramFilesDir)", "64-bit ProgramFilesDir"),
                 Location = @"HKLM\SOFTWARE\...\CurrentVersion",
-                CurrentValue = v1 ?? "(未设置)",
+                CurrentValue = v1 ?? unset,
                 IsRedirected = !string.Equals(v1, @"C:\Program Files", StringComparison.OrdinalIgnoreCase)
             });
             rows.Add(new LiveRegistryRow
             {
-                Label = "32位默认安装目录 (ProgramFilesDir x86)",
+                Label = L.T("32位默认安装目录 (ProgramFilesDir x86)", "32-bit ProgramFilesDir (x86)"),
                 Location = @"HKLM\SOFTWARE\...\CurrentVersion",
-                CurrentValue = v2 ?? "(未设置)",
+                CurrentValue = v2 ?? unset,
                 IsRedirected = !string.Equals(v2, @"C:\Program Files (x86)", StringComparison.OrdinalIgnoreCase)
             });
             rows.Add(new LiveRegistryRow
             {
-                Label = "ProgramW6432Dir (64位视图)",
+                Label = L.T("ProgramW6432Dir (64位视图)", "ProgramW6432Dir (64-bit view)"),
                 Location = @"HKLM\SOFTWARE\...\CurrentVersion",
-                CurrentValue = v3 ?? "(未设置)",
+                CurrentValue = v3 ?? unset,
                 IsRedirected = !string.Equals(v3, @"C:\Program Files", StringComparison.OrdinalIgnoreCase)
             });
             rows.Add(new LiveRegistryRow
             {
-                Label = "WOW6432Node ProgramFilesDir (32位程序读取)",
+                Label = L.T("WOW6432Node ProgramFilesDir (32位视图)", "WOW6432Node ProgramFilesDir (32-bit view)"),
                 Location = @"HKLM\SOFTWARE\WOW6432Node\...\CurrentVersion",
-                CurrentValue = v4 ?? "(未设置)",
+                CurrentValue = v4 ?? unset,
                 IsRedirected = !string.Equals(v4, @"C:\Program Files (x86)", StringComparison.OrdinalIgnoreCase)
             });
             string defaultUserPf = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs");
             rows.Add(new LiveRegistryRow
             {
-                Label = "用户级程序目录 (UserProgramFiles)",
+                Label = L.T("用户级程序目录 (UserProgramFiles)", "Per-User Programs (UserProgramFiles)"),
                 Location = "Shell KnownFolder / HKCU",
                 CurrentValue = v5,
                 IsRedirected = !string.Equals(v5, defaultUserPf, StringComparison.OrdinalIgnoreCase)
@@ -425,7 +439,10 @@ namespace InstallRedirector
                 (string.Equals(entry.OriginalValue, targetX64, StringComparison.OrdinalIgnoreCase) ||
                  string.Equals(entry.OriginalValue, targetX86, StringComparison.OrdinalIgnoreCase)))
             {
-                Log(string.Format("[安全检查] 发现 {0} 当前已指向目标目录，自动以 Windows 默认值 {1} 作为还原备份。", valueName, fallbackDefault));
+                Log(L.F(
+                    "[安全检查] 发现 {0} 当前已指向目标目录，自动以 Windows 默认值 {1} 作为还原备份。",
+                    "[SafetyCheck] {0} already points to the target directory; using standard Windows default {1} as restore backup.",
+                    valueName, fallbackDefault));
                 entry.OriginalValue = fallbackDefault;
                 entry.ValueKind = "String";
             }
@@ -467,8 +484,8 @@ namespace InstallRedirector
         {
             var sb = new StringBuilder();
             sb.AppendLine("Windows Registry Editor Version 5.00");
-            sb.AppendLine("; InstallRedirector 紧急恢复文件");
-            sb.AppendLine("; 如果程序意外关闭导致默认安装目录未恢复，双击本文件即可还原系统设置。");
+            sb.AppendLine("; InstallRedirector Emergency Registry Recovery File");
+            sb.AppendLine("; Double-click this file to restore original default ProgramFilesDir settings if needed.");
             sb.AppendLine();
 
             var grouped = new Dictionary<string, List<RegistryValueBackup>>(StringComparer.OrdinalIgnoreCase);
@@ -568,7 +585,7 @@ namespace InstallRedirector
                 // Write UTF-16 LE with BOM as expected by Windows Registry Editor
                 File.WriteAllText(AppConfig.EmergencyRegPath, content, Encoding.Unicode);
 
-                string localPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "紧急恢复默认注册表.reg");
+                string localPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Restore-Default-Registry.reg");
                 try
                 {
                     File.WriteAllText(localPath, content, Encoding.Unicode);
@@ -618,7 +635,7 @@ namespace InstallRedirector
             using (RegistryKey baseKey = RegistryKey.OpenBaseKey(hive, view))
             using (RegistryKey key = baseKey.OpenSubKey(subKey, true))
             {
-                if (key == null) throw new InvalidOperationException("注册表项不存在：" + subKey);
+                if (key == null) throw new InvalidOperationException(L.T("注册表项不存在：", "Registry key not found: ") + subKey);
                 key.SetValue(valueName, value, kind);
             }
         }

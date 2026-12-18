@@ -7,6 +7,7 @@ namespace InstallRedirector
     public class AppConfig
     {
         public int ConfigVersion { get; set; }
+        public string Language { get; set; } // "auto", "zh", "en"
         public string TargetDirectory { get; set; }
         public bool AutoEnableOnStartup { get; set; }
         public bool EnableRegistryRedirect { get; set; }
@@ -21,6 +22,7 @@ namespace InstallRedirector
         public AppConfig()
         {
             ConfigVersion = 2;
+            Language = "auto";
             TargetDirectory = @"D:\Software";
             AutoEnableOnStartup = true;
             EnableRegistryRedirect = true;
@@ -70,7 +72,7 @@ namespace InstallRedirector
 
         public static string EmergencyRegPath
         {
-            get { return Path.Combine(DataDirectory, "紧急恢复默认注册表.reg"); }
+            get { return Path.Combine(DataDirectory, "Restore-Default-Registry.reg"); }
         }
 
         public string GetTargetForX64()
