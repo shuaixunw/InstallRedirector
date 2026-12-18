@@ -11,6 +11,10 @@
 
 **English** | [简体中文](README_zh.md)
 
+<br />
+
+<img src="docs/screenshot.png" alt="InstallRedirector Main UI" width="840" />
+
 </div>
 
 ---
